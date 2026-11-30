@@ -1,21 +1,23 @@
-#!/usr/bin/env python3
-
 from starlette.applications import Starlette
-from starlette.responses import HTMLResponse
-from starlette.routing import Route, WebSocketRoute
+from starlette.routing import WebSocketRoute, Mount
+from starlette.staticfiles import StaticFiles
+from starlette.websockets import WebSocketDisconnect
 
+clients = set()
 
-async def homepage(request):
-    return HTMLResponse("<h1>WebSocket Echo</h1>")
-
-
-async def websocket_endpoint(websocket):
+async def ws_endpoint(websocket):
     await websocket.accept()
-    while True:
-        message = await websocket.receive_text()
-        await websocket.send_text(message)
+    clients.add(websocket)
+    try:
+        while True:
+            message = await websocket.receive_text()
+            for client in clients:
+                await client.send_text(message)
+    except WebSocketDisconnect:
+        clients.remove(websocket)
 
 app = Starlette(routes=[
-    Route("/", homepage),
-    WebSocketRoute("/ws", websocket_endpoint),
+    WebSocketRoute("/ws", ws_endpoint),
+    Mount("/", StaticFiles(directory=".", html=True)),
 ])
+
